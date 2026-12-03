@@ -10,6 +10,8 @@
 
   Correct Unicode whole-word search for combining marks and astral characters. Upgrade the Tiptap family to 3.35.1, the collaboration adapter to 3.3.1 and Happy DOM to 21.0.4, and refresh the patched ws dependency.
 
+  Refresh the development toolchain with patched cross-spawn and undici versions, and include development dependencies in the CI security audit.
+
   Make local release commands verification-only, retain tagged CI publishing, and update packed-consumer validation with an explicit no-browser mode and the Next.js 16.4.6 security patch.
 
 ## 0.2.1

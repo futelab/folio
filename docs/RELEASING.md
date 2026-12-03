@@ -10,7 +10,7 @@ pnpm check
 pnpm exec playwright install chromium firefox webkit
 pnpm test:e2e
 pnpm test:package
-pnpm audit --prod --audit-level high
+pnpm audit --audit-level high
 ```
 
 `check` runs Oxfmt, Oxlint, TypeScript, unit/Node SSR tests and production builds. The package consumer script installs the generated tarball into isolated React 18, React 19 and Next.js projects. It verifies ESM/CJS declarations and runtime, Node SSR, production builds and Chromium hydration/interactions. Generated fixtures are retained in operating-system temporary directories outside the repository, preventing accidental fallback to workspace dependencies.
@@ -53,7 +53,7 @@ This is an external npm account setting; adding a workflow file alone does not g
 
 ## Subsequent releases
 
-`pnpm release` (or `pnpm release:check`) runs local verification only, including the production dependency audit. It never publishes. Subsequent publication goes through the tagged `release.yml` workflow so tag/branch checks, artifact integrity checks and npm OIDC apply consistently.
+`pnpm release` (or `pnpm release:check`) runs local verification only, including the complete dependency audit. It never publishes. Subsequent publication goes through the tagged `release.yml` workflow so tag/branch checks, artifact integrity checks and npm OIDC apply consistently.
 
 Create a Changeset for public changes, then apply the version and changelog update:
 
@@ -88,6 +88,6 @@ The `github-pages` environment needs to permit the `main` branch. A private repo
 
 Runtime dependencies in the Tiptap family are upgraded together. Development currently uses TypeScript 6 for its JavaScript compiler API, which the declaration bundler consumes; the newer native TypeScript CLI is not substituted for that API. Happy DOM stays within the major range required by `@tiptap/html`.
 
-The lockfile is committed and CI uses frozen installs. Explicit `allowBuilds` entries permit the necessary native build helpers; recent-version exceptions are package/version-specific. Production dependency advisories fail CI at high severity. Dependabot opens grouped update pull requests, which receive the same verification gates.
+The lockfile is committed and CI uses frozen installs. Explicit `allowBuilds` entries permit the necessary native build helpers; recent-version exceptions are package/version-specific. Runtime and development dependency advisories fail CI at high severity. Dependabot opens grouped update pull requests, which receive the same verification gates.
 
 Snapshots use format version `1`, independently of npm versions. Preserve failed or future-version documents and their original storage before attempting migrations. Changes to supported nodes, attributes or snapshot semantics require migration tests and release notes.
