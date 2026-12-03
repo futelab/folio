@@ -17,7 +17,8 @@
     "version": "changeset version && node scripts/sync-versions.mjs",
     "test:package": "node scripts/test-package.mjs",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-    "release": "pnpm check && pnpm test:e2e && pnpm test:package && changeset publish"
+    "release": "pnpm release:check",
+    "release:check": "pnpm check && pnpm test:e2e && pnpm test:package && pnpm audit --prod --audit-level high"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",

@@ -138,6 +138,29 @@ describe("document find and replace", () => {
     expect(mounted.search().matches).toHaveLength(1);
   });
 
+  it("keeps combining marks and astral letters or digits within Unicode word boundaries", async () => {
+    const mounted = await mountSearch({
+      defaultValue: doc("cafe\u0301 \u0301cafe 𐐀cafe cafe𐐀 𝟘cafe cafe𝟘 cafe_ _cafe cafe CAFÉ café"),
+    });
+    act(() => {
+      mounted.search().setQuery("cafe");
+      mounted.search().setWholeWord(true);
+    });
+    expect(mounted.search().matches).toHaveLength(1);
+    act(() => {
+      mounted.search().setQuery("cafe\u0301");
+    });
+    expect(mounted.search().matches).toHaveLength(1);
+    act(() => {
+      mounted.search().setQuery("café");
+    });
+    expect(mounted.search().matches).toHaveLength(2);
+    act(() => {
+      mounted.search().setCaseSensitive(true);
+    });
+    expect(mounted.search().matches).toHaveLength(1);
+  });
+
   it("navigates with wraparound and follows explicit selection changes", async () => {
     const mounted = await mountSearch({ defaultValue: doc("one one one") });
     act(() => {

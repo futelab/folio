@@ -51,8 +51,18 @@ interface SearchState extends SearchPreferences {
   decorations: DecorationSet;
 }
 const searchKey = new PluginKey<SearchState>("folioSearch");
-const wordEnd = /[\p{L}\p{N}_]$/u;
-const wordStart = /^[\p{L}\p{N}_]/u;
+const wordCharacter = /[\p{L}\p{N}\p{M}_]/u;
+/** Inspect a complete code point, including astral letters and combining marks. */
+function adjacentWordCharacter(text: string, offset: number, before: boolean): boolean {
+  let index = before ? offset - 1 : offset;
+  if (index < 0 || index >= text.length) return false;
+  if (before && index > 0) {
+    const unit = text.charCodeAt(index);
+    const previous = text.charCodeAt(index - 1);
+    if (unit >= 0xdc00 && unit <= 0xdfff && previous >= 0xd800 && previous <= 0xdbff) index--;
+  }
+  return wordCharacter.test(String.fromCodePoint(text.codePointAt(index)!));
+}
 const emptySnapshot: FolioSearchSnapshot = {
   query: "",
   caseSensitive: false,
@@ -84,7 +94,8 @@ function findMatches(document: ProseMirrorNode, preferences: SearchPreferences) 
         const end = match.index + match[0].length;
         if (
           preferences.wholeWord &&
-          (wordEnd.test(text.slice(0, match.index)) || wordStart.test(text.slice(end)))
+          (adjacentWordCharacter(text, match.index, true) ||
+            adjacentWordCharacter(text, end, false))
         )
           continue;
         if (matches.length >= preferences.maxMatches) {

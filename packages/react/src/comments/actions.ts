@@ -7,7 +7,9 @@ import type {
   FolioCommentsOptions,
   FolioCommentThread,
 } from "./types";
-import { folioCommentsPluginKey } from "./extension";
+import { folioCommentsPluginKey, trackPendingComment } from "./extension";
+import { equalFolioCommentAnchors } from "./store";
+import { queueAnchorWrite } from "./anchorWrites";
 
 let fallbackId = 0;
 export function createCommentId(): string {
@@ -120,8 +122,19 @@ export async function createFolioCommentThread(
     replies: [],
     resolved: false,
   };
-  await options.store.create(thread);
-  return thread;
+  const finishTracking = trackPendingComment(editor, thread.id, anchored);
+  try {
+    await options.store.create(thread);
+  } catch (cause) {
+    finishTracking(false);
+    throw cause;
+  }
+  const mapped = finishTracking(true);
+  if (!equalFolioCommentAnchors(mapped, thread.anchor))
+    queueAnchorWrite(options.store, thread.id, mapped, (cause) =>
+      options.onError?.(cause instanceof Error ? cause : new Error(String(cause))),
+    );
+  return { ...thread, anchor: mapped };
 }
 export async function replyToFolioComment(
   options: FolioCommentsOptions,

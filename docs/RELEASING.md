@@ -15,6 +15,8 @@ pnpm audit --prod --audit-level high
 
 `check` runs Oxfmt, Oxlint, TypeScript, unit/Node SSR tests and production builds. The package consumer script installs the generated tarball into isolated React 18, React 19 and Next.js projects. It verifies ESM/CJS declarations and runtime, Node SSR, production builds and Chromium hydration/interactions. Generated fixtures are retained in operating-system temporary directories outside the repository, preventing accidental fallback to workspace dependencies.
 
+For local checks without browser automation, use `pnpm test:package --no-browser`. This still verifies the tarball, declarations, ESM/CJS runtime, Node SSR, consumer builds and the Next.js HTTP SSR response. It explicitly skips browser hydration/interactions; CI and `pnpm release:check` keep the full browser checks.
+
 `verify.yml` is the reusable gate for both normal CI and tagged releases. Browser jobs cover Chromium, Firefox, WebKit and an iPhone-sized WebKit context. This context tests touch-layout behavior; it does not replace testing a physical iOS device or a real operating-system IME.
 
 ## npm bootstrap
@@ -50,6 +52,8 @@ The account must have 2FA enabled; complete any npm browser challenge locally. T
 This is an external npm account setting; adding a workflow file alone does not grant publishing access. GitHub-hosted release jobs use Node 24/npm with OIDC (`id-token: write`), without a persistent npm token. See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
 
 ## Subsequent releases
+
+`pnpm release` (or `pnpm release:check`) runs local verification only, including the production dependency audit. It never publishes. Subsequent publication goes through the tagged `release.yml` workflow so tag/branch checks, artifact integrity checks and npm OIDC apply consistently.
 
 Create a Changeset for public changes, then apply the version and changelog update:
 

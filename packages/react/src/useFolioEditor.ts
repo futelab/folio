@@ -135,23 +135,40 @@ export function useFolioEditor(options: UseFolioEditorOptions = {}): Editor | nu
       Extension.create({
         name: "folioWriteGuard",
         addProseMirrorPlugins() {
+          const instance = this.editor;
           return [
             new Plugin({
               filterTransaction(transaction) {
-                return (
-                  !transaction.docChanged ||
-                  mayWrite.current ||
-                  Boolean(
-                    latestOptions.current.collaboration &&
-                    isFolioCollaborationTransaction(transaction),
-                  )
-                );
+                if (!transaction.docChanged) return true;
+                // Rejecting a received Yjs transaction would diverge the shared document.
+                if (
+                  latestOptions.current.collaboration &&
+                  isFolioCollaborationTransaction(transaction)
+                )
+                  return true;
+                if (!mayWrite.current) return false;
+                try {
+                  validation.validator!.parse(transaction.doc.toJSON());
+                  return true;
+                } catch (cause) {
+                  const error = cause instanceof Error ? cause : new Error(String(cause));
+                  // Report after dispatch; host callbacks may themselves update React/editor state.
+                  queueMicrotask(() => {
+                    if (instance.isDestroyed || editorRef.current !== instance) return;
+                    try {
+                      latestOptions.current.onError?.(error);
+                    } catch {
+                      /* Diagnostics must not interrupt editing or Undo. */
+                    }
+                  });
+                  return false;
+                }
               },
             }),
           ];
         },
       }),
-    [],
+    [validation],
   );
   const collaborationExtensions = useMemo(
     () =>

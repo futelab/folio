@@ -86,6 +86,8 @@ Ctrl/Cmd+F 或工具栏打开文档查找，支持大小写、全词、高亮、
 
 组合入口为 `useFolioSearch(editor)` 和 `SearchPanel`。默认最多显示 2000 个匹配，超过上限会明确提示并禁止“全部替换”，避免只改动部分匹配。
 
+编辑器会在本地正文事务生效前校验文档 schema、节点/深度/字符及属性预算；超限操作被拒绝，通过 `onError` 异步报告，保留原文、可编辑状态和撤销历史。协作收到的远端 Yjs 事务仍需应用以保持一致；宿主必须在服务端校验共享文档。
+
 ## 协作与评论
 
 ```tsx
@@ -105,7 +107,7 @@ Ctrl/Cmd+F 或工具栏打开文档查找，支持大小写、全词、高亮、
 
 `createFolioCollaborationRoom({ initialValue })` 和 `room.createPeer()` 提供进程内的真实双 Doc 更新桥，适合演示和测试。它不是网络服务；生产环境需要提供 WebSocket/WebRTC 等传输、身份认证、持久化、访问控制和部署。
 
-评论支持文字/块锚点、回复、解决、重开、删除及权限回调。锚点随编辑事务映射；原文删除后保留孤立线程并提示。`FolioCommentStore` 用稳定 `getSnapshot`/`subscribe` 订阅，写入方法可以异步持久化。`can(request)` 供前端交互判断，服务器仍需验证权限。评论独立于正文 JSON，每篇文档应使用自己的 store。
+评论支持文字/块锚点、回复、解决、重开、删除及权限回调。锚点随编辑事务映射；原文删除后保留孤立线程并提示。`FolioCommentStore` 用稳定 `getSnapshot`/`subscribe` 订阅，写入方法可以异步持久化。`can(request)` 供前端交互判断，服务器仍需验证权限。评论独立于正文 JSON，每篇文档应使用自己的 store。 异步写入必须先更新快照并通知订阅者，再完成 Promise。创建线程期间的正文编辑会持续映射锚点；同一 store/thread 的 `updateAnchor` 串行执行，等待期间的多次位置变化合并为最新锚点，避免旧保存覆盖新位置。`updateAnchor` 缺省时映射仅保留在当前编辑器内。
 
 默认 `createMemoryCommentStore()` 仅在内存保存。跨客户端共享评论时，宿主需要把线程、锚点与版本映射同步到评论服务；不能只共享同一个正文 Y.Doc 就认为评论也已持久化或跨进程同步。
 

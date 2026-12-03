@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import spawn from "cross-spawn";
-import { chromium } from "@playwright/test";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const rootManifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-const requested = process.argv.slice(2);
+const arguments_ = process.argv.slice(2);
+const verifyBrowser = !arguments_.includes("--no-browser");
+const requested = arguments_.filter((argument) => argument !== "--no-browser");
 const consumers = requested.length ? requested : ["react18", "react19", "next"];
 assert(
   consumers.every((name) => ["react18", "react19", "next"].includes(name)),
@@ -117,6 +118,8 @@ assert.match(toHTML(createEmptyFolioDocument()),/<p>/);
 `;
 
 async function smokeBrowser(url) {
+  if (!verifyBrowser) return;
+  const { chromium } = await import("@playwright/test");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -177,7 +180,7 @@ for (const name of consumers) {
         name === "react18" ? "^18.3.0" : rootManifest.devDependencies["@types/react-dom"],
       vite: rootManifest.devDependencies.vite,
       "@vitejs/plugin-react": rootManifest.devDependencies["@vitejs/plugin-react"],
-      ...(name === "next" ? { next: "16.4.1" } : {}),
+      ...(name === "next" ? { next: "16.4.6" } : {}),
     },
   };
   await writeFile(join(directory, "package.json"), JSON.stringify(manifest, null, 2));
@@ -299,6 +302,8 @@ for (const name of consumers) {
       await new Promise((done) => server.close(done));
     }
   }
-  console.log(`PASS: ${name} types, ESM, CJS, SSR, production build and browser runtime`);
+  console.log(
+    `PASS: ${name} types, ESM, CJS, SSR, production build${verifyBrowser ? " and browser runtime" : " (browser runtime skipped)"}`,
+  );
 }
 console.log(`Packed consumer verification passed. Artifacts: ${temp}`);

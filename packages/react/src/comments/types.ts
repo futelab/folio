@@ -36,7 +36,10 @@ export interface FolioCommentPermissionRequest {
   thread?: FolioCommentThread;
   reply?: FolioCommentReply;
 }
-/** Snapshots must keep the same identity until a subscribed change is emitted. */
+/**
+ * Snapshots must keep the same identity until a subscribed change is emitted.
+ * Async mutations must publish their snapshot and notify subscribers before resolving.
+ */
 export interface FolioCommentStore {
   getSnapshot: () => readonly FolioCommentThread[];
   subscribe: (listener: () => void) => () => void;
@@ -45,7 +48,7 @@ export interface FolioCommentStore {
   setResolved: (threadId: string, resolved: boolean) => void | Promise<void>;
   remove: (threadId: string) => void | Promise<void>;
   removeReply?: (threadId: string, replyId: string) => void | Promise<void>;
-  /** Optional persistence of mapped anchors; comments never enter document JSON. */
+  /** Optional persistence of mapped anchors, serialized per thread; never enters document JSON. */
   updateAnchor?: (threadId: string, anchor: FolioCommentAnchor) => void | Promise<void>;
 }
 export interface FolioCommentsOptions {

@@ -1,5 +1,17 @@
 # @futelab/folio
 
+## 0.2.2
+
+### Patch Changes
+
+- Reject invalid or over-budget local editor transactions before they change controlled documents, preserving editing and undo history.
+
+  Track pending comment anchors through edits, block moves and deletion; serialize and coalesce asynchronous anchor writes so stale acknowledgements cannot overwrite newer ranges. Keep local and collaborative comment boundaries consistent.
+
+  Correct Unicode whole-word search for combining marks and astral characters. Upgrade the Tiptap family to 3.35.1, the collaboration adapter to 3.3.1 and Happy DOM to 21.0.4, and refresh the patched ws dependency.
+
+  Make local release commands verification-only, retain tagged CI publishing, and update packed-consumer validation with an explicit no-browser mode and the Next.js 16.4.6 security patch.
+
 ## 0.2.1
 
 ### Patch Changes

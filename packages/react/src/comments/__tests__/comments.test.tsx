@@ -17,7 +17,7 @@ import {
   resolveFolioComment,
   selectFolioCommentThread,
 } from "..";
-import type { FolioCommentsOptions } from "..";
+import type { FolioCommentsOptions, FolioCommentAnchor } from "..";
 import { moveBlock } from "../../blocks/blockDrag";
 import {
   createFolioCollaborationExtensions,
@@ -151,6 +151,131 @@ describe("comment stores and permissions", () => {
 });
 
 describe("comment anchors and decorations", () => {
+  it.each([false, true])(
+    "tracks edits while create is pending (optimistic publication: %s)",
+    async (optimistic) => {
+      const memory = createMemoryCommentStore();
+      let complete!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        complete = resolve;
+      });
+      const store = {
+        ...memory,
+        create: vi.fn(async (thread) => {
+          if (optimistic) memory.create(thread);
+          await gate;
+          if (!optimistic) memory.create(thread);
+        }),
+      };
+      const { comments, editor } = fixture({ store });
+      const pending = createFolioCommentThread(editor, comments, { body: "Pending comment" });
+      await settle();
+      expect(store.create).toHaveBeenCalledTimes(1);
+      editor.commands.insertContentAt(1, "New ");
+      await settle();
+      complete();
+      const thread = await pending;
+      await settle();
+      expect(thread.anchor).toMatchObject({ from: 5, to: 10, orphaned: false });
+      expect(memory.getSnapshot()[0]!.anchor).toEqual(thread.anchor);
+      expect(editor.view.dom.querySelector("[data-folio-comment-id]")?.textContent).toBe("First");
+      expect(folioCommentsPluginKey.getState(editor.state)!.pending.size).toBe(0);
+    },
+  );
+
+  it.each(["move", "delete", "destroy"] as const)(
+    "tracks a pending comment through %s",
+    async (action) => {
+      const memory = createMemoryCommentStore();
+      let complete!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        complete = resolve;
+      });
+      const store = {
+        ...memory,
+        create: vi.fn(async (thread) => {
+          await gate;
+          memory.create(thread);
+        }),
+      };
+      const { comments, editor } = fixture({ store });
+      const pending = createFolioCommentThread(editor, comments, { body: "Pending comment" });
+      await settle();
+      if (action === "move") {
+        expect(
+          moveBlock(
+            editor,
+            editor.view.dom.firstElementChild as HTMLElement,
+            editor.view.dom.lastElementChild as HTMLElement,
+            "after",
+            false,
+          ),
+        ).toBe(true);
+      } else if (action === "delete") editor.commands.deleteRange({ from: 1, to: 6 });
+      else {
+        editor.commands.insertContentAt(1, "New ");
+        editor.destroy();
+      }
+      complete();
+      const thread = await pending;
+      await settle();
+      expect(memory.getSnapshot()[0]!.anchor).toEqual(thread.anchor);
+      if (action === "delete") {
+        expect(thread.anchor.orphaned).toBe(true);
+        expect(editor.view.dom.querySelector("[data-folio-comment-id]")).toBeNull();
+      } else if (action === "move") {
+        expect(thread.anchor.from).toBeGreaterThan(10);
+        expect(editor.state.doc.textBetween(thread.anchor.from, thread.anchor.to)).toBe("First");
+      } else expect(thread.anchor).toMatchObject({ from: 5, to: 10 });
+    },
+  );
+
+  it("serializes anchor writes, coalesces edits and ignores stale local acknowledgements", async () => {
+    const memory = createMemoryCommentStore();
+    const writes: Array<{ anchor: FolioCommentAnchor; complete: () => void }> = [];
+    const store = {
+      ...memory,
+      updateAnchor: vi.fn(
+        (id: string, anchor: FolioCommentAnchor) =>
+          new Promise<void>((resolve) => {
+            writes.push({
+              anchor,
+              complete: () => {
+                memory.updateAnchor!(id, anchor);
+                resolve();
+              },
+            });
+          }),
+      ),
+    };
+    const { comments, editor } = fixture({ store });
+    const thread = await createFolioCommentThread(editor, comments, { body: "Track the word" });
+    await settle();
+    editor.commands.insertContentAt(1, "AAA ");
+    await settle();
+    expect(writes).toHaveLength(1);
+    editor.commands.insertContentAt(1, "BBB ");
+    await settle();
+    editor.commands.insertContentAt(1, "CCC ");
+    await settle();
+    expect(writes).toHaveLength(1);
+    expect(editor.view.dom.querySelector("[data-folio-comment-id]")?.textContent).toBe("First");
+    writes[0]!.complete();
+    await settle();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]!.anchor).toMatchObject({ from: 13, to: 18 });
+    expect(editor.view.dom.querySelector("[data-folio-comment-id]")?.textContent).toBe("First");
+    writes[1]!.complete();
+    await settle();
+    expect(memory.getSnapshot()[0]!.anchor).toMatchObject({ from: 13, to: 18 });
+    expect(writes).toHaveLength(2);
+    // A genuine external update must still replace our locally mapped range.
+    const from = editor.state.doc.firstChild!.nodeSize + 1;
+    memory.updateAnchor!(thread.id, { kind: "text", from, to: from + 6 });
+    await settle();
+    expect(editor.view.dom.querySelector("[data-folio-comment-id]")?.textContent).toBe("Second");
+  });
+
   it("anchors the current nested paragraph instead of its enclosing quote or column", async () => {
     const { comments, editor } = fixture();
     editor.commands.setContent("<blockquote><p>Nested text</p></blockquote><p>After</p>");
@@ -267,6 +392,13 @@ describe("comment anchors and decorations", () => {
     const mapped = folioCommentsPluginKey.getState(left.state)!.anchors.get(thread.id)!.anchor;
     expect(left.state.doc.textBetween(mapped.from, mapped.to)).toBe("Shared");
     expect(mapped.orphaned).toBe(false);
+    const other = folioCommentsPluginKey.getState(right.state)!.anchors.get(thread.id)!.anchor;
+    expect(other).toEqual(mapped);
+    right.commands.insertContentAt(other.to, " suffix");
+    await settle();
+    const final = folioCommentsPluginKey.getState(left.state)!.anchors.get(thread.id)!.anchor;
+    expect(left.state.doc.textBetween(final.from, final.to)).toBe("Shared");
+    expect(store.getSnapshot()[0]!.anchor).toEqual(final);
   });
 });
 

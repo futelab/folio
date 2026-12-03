@@ -1,4 +1,4 @@
-export const folioReactVersion = "0.2.1";
+export const folioReactVersion = "0.2.2";
 
 export * from "./blocks/BlockControls";
 export * from "./blocks/BlockInteractionLayer";

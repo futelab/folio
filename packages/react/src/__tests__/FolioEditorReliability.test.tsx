@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
+import { duplicateSelectedBlocks } from "../blocks/blockSelection";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { FolioDocument } from "@futelab/folio-core/browser";
@@ -40,6 +42,71 @@ function harness(options: UseFolioEditorOptions) {
 }
 
 describe("editor reliability boundaries", () => {
+  it("rejects oversized duplication before a controlled echo and preserves editing and Undo", async () => {
+    const onError = vi.fn();
+    const onChange = vi.fn();
+    let editor: Editor | null = null;
+    const original = "X".repeat(1_000_001);
+    function Controlled() {
+      const [value, setValue] = useState(doc(original));
+      const instance = useFolioEditor({
+        value,
+        onError,
+        onChange: (next) => {
+          onChange(next);
+          setValue(next);
+        },
+      });
+      useEffect(() => {
+        editor = instance;
+      }, [instance]);
+      return <EditorContent editor={instance} />;
+    }
+    render(<Controlled />);
+    await waitFor(() => expect(editor).not.toBeNull());
+    act(() => {
+      editor!.commands.insertContentAt(1, "A");
+    });
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    const edited = editor!.getJSON();
+    act(() => {
+      editor!.view.dispatch(
+        editor!.state.tr.setSelection(NodeSelection.create(editor!.state.doc, 0)),
+      );
+      expect(duplicateSelectedBlocks(editor!)).toBe(false);
+    });
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(editor!.getJSON()).toEqual(edited);
+    expect(editor!.isEditable).toBe(true);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    act(() => {
+      expect(editor!.commands.undo()).toBe(true);
+    });
+    expect(editor!.getText()).toBe(original);
+    act(() => {
+      editor!.commands.insertContentAt(1, "Still editable ");
+    });
+    expect(editor!.getText().startsWith("Still editable ")).toBe(true);
+  });
+
+  it("rejects excessive node counts and isolates throwing diagnostics", async () => {
+    const onError = vi.fn(() => {
+      throw new Error("Host diagnostics failed");
+    });
+    const onChange = vi.fn();
+    const { reference } = harness({ defaultValue: doc("Keep me"), onChange, onError });
+    await waitFor(() => expect(reference.current).not.toBeNull());
+    const editor = reference.current!;
+    act(() => {
+      const nodes = Array.from({ length: 10_001 }, () => editor.schema.nodes.paragraph!.create());
+      editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, nodes));
+    });
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(editor.getText()).toBe("Keep me");
+    expect(editor.isEditable).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("blocks direct document transactions while read-only and allows external replacement", async () => {
     const onChange = vi.fn();
     const { reference, rerender } = harness({ value: doc("Original"), editable: false, onChange });
