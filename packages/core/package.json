@@ -42,7 +42,7 @@
     "@tiptap/starter-kit": "^3.35.1",
     "@tiptap/suggestion": "^3.35.1",
     "happy-dom": "^21.0.4",
-    "marked": "^17.0.1"
+    "marked": "^18.4.0"
   },
   "devDependencies": {
     "tsup": "^9.0.0"
